@@ -76,30 +76,84 @@ def update_upload_status(filepath, game_path, status, device_name, user_name,dev
 
 
 # === AWS Upload Functions ===
-def run_command(command):
-    logging.info(f"Executing command: {command}")
-    result = subprocess.run(command, shell=True, capture_output=True, text=True)
-    
-    if result.stdout:
-        print("success...!")
-        logging.info("Output:\n" + result.stdout)
-    if result.stderr:
-        stderr = result.stderr.lower()
-        
-        logging.warning("Errors:\n" + result.stderr)
-        ## for unity purpose
-        if "could not connect to the endpoint url" in stderr:
-            print("ENDPOINT_ERROR - check Internet connection")  # Could not connect to S3
-        if "404" in stderr or "not found" in stderr:
-            
-            print("NOTFOUND Check ID or Place,[Waiting.. to upate form clinician]")
-        elif "ssl" in stderr or "certificate" in stderr:
-            print("SSL_ERROR - check Internet connection")  # Unity can handle this as a network issue  
-        else:
-            print("ERROR")  # Other generic errors
+# def run_command(command):
+    # logging.info(f"Executing command: {command}")
+    # result = subprocess.run(command, shell=True, capture_output=True, text=True)
+    # 
+    # if result.stdout:
+        # print("success...!")
+        # logging.info("Output:\n" + result.stdout)
+    # if result.stderr:
+        # stderr = result.stderr.lower()
+        # 
+        # logging.warning("Errors:\n" + result.stderr)
+        # for unity purpose
+        # if "could not connect to the endpoint url" in stderr:
+            # print("ENDPOINT_ERROR - check Internet connection")  # Could not connect to S3
+        # if "404" in stderr or "not found" in stderr:
+            # 
+            # print("NOTFOUND Check ID or Place,[Waiting.. to upate form clinician]")
+        # elif "ssl" in stderr or "certificate" in stderr:
+            # print("SSL_ERROR - check Internet connection")  # Unity can handle this as a network issue  
+        # else:
+            # print("ERROR")  # Other generic errors
             # upload_config_file()
-    else:
+    # else:
+        # logging.info("Command completed successfully.")
+# 
+def run_command(command, total_files=0):
+    logging.info(f"Executing command: {command}")
+   
+    process = subprocess.Popen(
+        command,
+        shell=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1
+    )
+   
+    # total_files = 0
+    processed_files = 0
+
+    for line in process.stdout:
+        line = line.strip()
+
+        # Log all raw output (optional)
+        logging.info(line)
+
+        # Detect progress from aws s3 sync (example output contains "upload:" or "download:")
+        if "upload:" in line or "download:" in line:
+            processed_files += 1
+            # Print progress percentage for Unity to read
+            if total_files > 0:
+                progress = (processed_files / total_files) * 100
+                print(f"{progress:.2f}", flush=True)
+            else:
+                print(f"{processed_files}", flush=True)
+
+        # Optionally detect total files (aws sync sometimes reports it)
+        # elif "completed" in line.lower() or "done" in line.lower():
+        #     print("100.0", flush=True)
+
+        elif "could not connect to the endpoint url" in line.lower():
+            print("ENDPOINT_ERROR - check Internet connection", flush=True)
+        elif "404" in line.lower() or "not found" in line.lower():
+            print("NOTFOUND Check ID or Place,[Waiting.. to update from clinician]", flush=True)
+        elif "ssl" in line.lower() or "certificate" in line.lower():
+            print("SSL_ERROR - check Internet connection", flush=True)
+        elif "error" in line.lower():
+            print("ERROR", flush=True)
+
+    process.wait()
+
+    if process.returncode == 0:
+        if "sync" in command:
+            print("DONE", flush=True)
         logging.info("Command completed successfully.")
+    else:
+        logging.error(f"Command failed with return code {process.returncode}")
+        print("ERROR", flush=True)
 
 def upload_config_file():
     command = f'aws s3 cp "{LOCAL_CONFIG_PATH}" s3://{BUCKET_NAME}/{PLACE}/{USER_NAME}/{DEVICE_NAME}/configdata.csv'
@@ -111,10 +165,23 @@ def download_config_file():
 
 def sync_folder_to_s3(local_folder):
     command = f'aws s3 sync "{local_folder}" s3://{BUCKET_NAME}/{PLACE}/{USER_NAME}/{DEVICE_NAME}/ --exact-timestamps --exclude "configdata.csv" --exclude "*.meta"'
+    total_files= count_files_to_sync(local_folder)
+    print("COMMAND:uploading....",flush=True)
+    print(f"TOTAL_FILES:{total_files}", flush=True)  # For Unity to read if needed
+    # command = f'aws s3 sync "{local_folder}" s3://{BUCKET_NAME}/{PLACE}/{USER_NAME}/{DEVICE_NAME}/ --exact-timestamps --exclude "configdata.csv" --exclude "*.meta"'
+    run_command(command,total_files)
 
-    run_command(command)
-
-
+def count_files_to_sync(local_folder):
+    print("COMMAND:Counting....",flush=True)
+    command = f'aws s3 sync "{local_folder}" s3://{BUCKET_NAME}/{PLACE}/{USER_NAME}/{DEVICE_NAME}/ --dryrun --exclude "configdata.csv" --exclude "*.meta"'
+    result = subprocess.run(command, shell=True, capture_output=True, text=True)
+    
+    count = sum(1 for line in result.stdout.splitlines() if "upload:" in line or "copy:" in line)
+    
+    # Optional: debug print if needed
+    # print(result.stdout)
+    
+    return count
 # === Main Execution ===
 def main():
     if is_another_instance_running():
@@ -124,9 +191,10 @@ def main():
 
     create_lock_file()
     initialize_logging()
-
+    print(f"COMMAND:Starting Process...", flush=True)
     try:
         global USER_NAME, DEVICE_NAME, LOCAL_CONFIG_PATH,PLACE,status
+        
         if os.path.exists(APP_INFO_FILE):
             game_path,id,place,device_name= read_app_info(APP_INFO_FILE)
             DEVICE_NAME = device_name
