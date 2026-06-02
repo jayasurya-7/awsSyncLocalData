@@ -156,15 +156,15 @@ def run_command(command, total_files=0):
         print("ERROR", flush=True)
 
 def upload_config_file():
-    command = f'aws s3 cp "{LOCAL_CONFIG_PATH}" s3://{BUCKET_NAME}/{PLACE}/{USER_NAME}/{DEVICE_NAME}/configdata.csv'
+    command = f'aws s3 cp "{LOCAL_CONFIG_PATH}" s3://{BUCKET_NAME}/{PLACE}/patients/{USER_NAME}/{DEVICE_NAME}/configdata.csv'
     run_command(command)
 
 def download_config_file():
-    command = f'aws s3 cp s3://{BUCKET_NAME}/{PLACE}/{USER_NAME}/{DEVICE_NAME}/configdata.csv "{LOCAL_CONFIG_PATH}"'
+    command = f'aws s3 cp s3://{BUCKET_NAME}/{PLACE}/patients/{USER_NAME}/{DEVICE_NAME}/configdata.csv "{LOCAL_CONFIG_PATH}"'
     run_command(command)
 
 def sync_folder_to_s3(local_folder):
-    command = f'aws s3 sync "{local_folder}" s3://{BUCKET_NAME}/{PLACE}/{USER_NAME}/{DEVICE_NAME}/ --exact-timestamps --exclude "configdata.csv" --exclude "*.meta"'
+    command = f'aws s3 sync "{local_folder}" s3://{BUCKET_NAME}/{PLACE}/patients/{USER_NAME}/{DEVICE_NAME}/ --exact-timestamps --exclude "*.meta"'
     total_files= count_files_to_sync(local_folder)
     print("COMMAND:uploading....",flush=True)
     print(f"TOTAL_FILES:{total_files}", flush=True)  # For Unity to read if needed
@@ -173,7 +173,7 @@ def sync_folder_to_s3(local_folder):
 
 def count_files_to_sync(local_folder):
     print("COMMAND:Counting....",flush=True)
-    command = f'aws s3 sync "{local_folder}" s3://{BUCKET_NAME}/{PLACE}/{USER_NAME}/{DEVICE_NAME}/ --dryrun --exclude "configdata.csv" --exclude "*.meta"'
+    command = f'aws s3 sync "{local_folder}" s3://{BUCKET_NAME}/{PLACE}/{USER_NAME}/{DEVICE_NAME}/ --dryrun --exclude "*.meta"'
     result = subprocess.run(command, shell=True, capture_output=True, text=True)
     
     count = sum(1 for line in result.stdout.splitlines() if "upload:" in line or "copy:" in line)
@@ -219,15 +219,15 @@ def main():
        
         # Read username from configdata.csv
         
-            with open(LOCAL_CONFIG_PATH) as file:
+        with open(LOCAL_CONFIG_PATH) as file:
                     reader = csv.reader(file)
                     last_row = list(reader)[-1]
-                    USER_NAME = last_row[2]
+                    USER_NAME = last_row[0]
 
         if(os.path.exists(APP_INFO_FILE)):
             os.remove(APP_INFO_FILE)
          # Try downloading config file first
-        download_config_file()
+        # download_config_file()
         if os.path.exists(LOCAL_CONFIG_PATH):
             if UPLOAD_NEEDED == status:
                 logging.info("Upload required. Syncing folder to S3...")
