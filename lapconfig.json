@@ -1,0 +1,16 @@
+
+{
+    "example_pythonpath_format": "C:/Program Files/Python312/pythonw.exe --",
+    "mars":{
+        "comport": "COM46",
+        "pythonpath": "C:/Program Files/Python312/pythonw.exe"
+
+    },
+      "pluto":{
+        "comport": "COM51",
+        "pythonpath": "C:/Program Files/Python312/pythonw.exe"
+
+    }
+    
+    
+}
