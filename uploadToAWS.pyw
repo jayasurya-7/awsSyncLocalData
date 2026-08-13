@@ -81,7 +81,7 @@ def compress_file(file_path, compression_level=3):
     """Compress a single file using zstandard, returns path to compressed file."""
     try:
         compressed_path = f"{file_path}.zst"
-        cctx = zstd.ZstdCompressor(level=compression_level)
+        cctx = zstd.ZstdCompressor(level=compression_level, write_checksum=True)
 
         with open(file_path, 'rb') as f_in:
             with open(compressed_path, 'wb') as f_out:
