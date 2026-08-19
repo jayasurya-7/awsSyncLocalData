@@ -13,7 +13,6 @@ BUCKET_NAME = 'homerclouds'
 # BUCKET_NAME = 'homer-data'
 
 UPLOAD_STATUS_FILE = "C:/DeviceSetups/Mars/uploadStatus.txt"
-APP_INFO_FILE = "C:/AppSetups/Mars/appInfo.txt"
 LOG_FILE_PATH = "C:/pythonscripts/awsUploaderLogM.txt"
 LOCK_FILE_PATH = "C:/pythonscripts/uploadM.lock"
 UPLOAD_NEEDED = "upload_needed"
@@ -60,14 +59,6 @@ def read_upload_status(filepath):
                 return parts[0], parts[1], parts[2],parts[3],parts[4]  # game_path, status, device_name,userid,device_location
     logging.error("Upload status file not found or invalid.")
     return None, None, None
-def read_app_info(filepath):
-    if os.path.exists(filepath):
-        with open(filepath, mode="r") as file:
-            parts = file.read().split(",")
-            if len(parts) >= 2:
-                return parts[0], parts[1], parts[2],parts[3]  # game_path, id,device_location,devicename
-    logging.error("Upload status file not found or invalid.")
-    return None, None, None
 def update_upload_status(filepath, game_path, status, device_name, user_name,device_location):
     try:
         with open(filepath, mode="w") as file:
@@ -98,7 +89,7 @@ def compress_file(file_path, compression_level=3):
         return None
 
 def compress_folder(folder_path, compression_level=3):
-    """Compress all files in folder (skip .zst, .meta files)."""
+    """Compress all files in folder (skip .zst, .meta files and already-compressed originals)."""
     compressed_files = []
     try:
         for root, _, files in os.walk(folder_path):
@@ -109,6 +100,17 @@ def compress_folder(folder_path, compression_level=3):
                 if file.endswith('.zst') or file.endswith('.meta'):
                     logging.info(f"Skipping: {file}")
                     continue
+
+                # Check if compressed version already exists
+                compressed_path = f"{file_path}.zst"
+                if os.path.exists(compressed_path):
+                    # Only recompress if original is newer than compressed
+                    original_mtime = os.path.getmtime(file_path)
+                    compressed_mtime = os.path.getmtime(compressed_path)
+
+                    if original_mtime <= compressed_mtime:
+                        logging.info(f"Skipping (already compressed): {file}")
+                        continue
 
                 logging.info(f"Compressing: {file}")
                 print(f"Compressing: {file}", flush=True)
@@ -309,39 +311,25 @@ def main():
     initialize_logging()
     print(f"COMMAND:Starting Process...", flush=True)
     try:
-        global USER_NAME, DEVICE_NAME, LOCAL_CONFIG_PATH,PLACE,status
-        
-        if os.path.exists(APP_INFO_FILE):
-            game_path,id,place,device_name= read_app_info(APP_INFO_FILE)
-            DEVICE_NAME = device_name
-            PLACE = place
-            USER_NAME = id
-            data_folder = os.path.join(game_path,USER_NAME,"data")
-            local_config_path = os.path.join(data_folder, "configdata.csv")
-            LOCAL_CONFIG_PATH = local_config_path
-        if os.path.exists(UPLOAD_STATUS_FILE) and not os.path.exists(APP_INFO_FILE):
-            game_path,status,device_name,USER_NAME,place= read_upload_status(UPLOAD_STATUS_FILE)
+        global USER_NAME, DEVICE_NAME, LOCAL_CONFIG_PATH, PLACE, status
+
+        if os.path.exists(UPLOAD_STATUS_FILE):
+            game_path, status, device_name, USER_NAME, place = read_upload_status(UPLOAD_STATUS_FILE)
             if not game_path or not status:
                 sys.exit(1)
-            
+
             DEVICE_NAME = device_name
             PLACE = place
             logging.info("Script started for user: %s, device: %s", USER_NAME, DEVICE_NAME)
-            data_folder = os.path.join(game_path,"data")
+            data_folder = os.path.join(game_path, "data")
             local_config_path = os.path.join(data_folder, "configdata.csv")
             LOCAL_CONFIG_PATH = local_config_path
-       
-       
-       
-        # Read username from configdata.csv
-        
-        with open(LOCAL_CONFIG_PATH) as file:
-                    reader = csv.reader(file)
-                    last_row = list(reader)[-1]
-                    USER_NAME = last_row[0]
 
-        if(os.path.exists(APP_INFO_FILE)):
-            os.remove(APP_INFO_FILE)
+        # Read username from configdata.csv
+        with open(LOCAL_CONFIG_PATH) as file:
+            reader = csv.reader(file)
+            last_row = list(reader)[-1]
+            USER_NAME = last_row[0]
          # Try downloading config file first
         # download_config_file()
         if os.path.exists(LOCAL_CONFIG_PATH):

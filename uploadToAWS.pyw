@@ -98,7 +98,7 @@ def compress_file(file_path, compression_level=3):
         return None
 
 def compress_folder(folder_path, compression_level=3):
-    """Compress all files in folder (skip .zst, .meta files)."""
+    """Compress all files in folder (skip .zst, .meta files and already-compressed originals)."""
     compressed_files = []
     try:
         for root, _, files in os.walk(folder_path):
@@ -109,6 +109,17 @@ def compress_folder(folder_path, compression_level=3):
                 if file.endswith('.zst') or file.endswith('.meta'):
                     logging.info(f"Skipping: {file}")
                     continue
+
+                # Check if compressed version already exists
+                compressed_path = f"{file_path}.zst"
+                if os.path.exists(compressed_path):
+                    # Only recompress if original is newer than compressed
+                    original_mtime = os.path.getmtime(file_path)
+                    compressed_mtime = os.path.getmtime(compressed_path)
+
+                    if original_mtime <= compressed_mtime:
+                        logging.info(f"Skipping (already compressed): {file}")
+                        continue
 
                 logging.info(f"Compressing: {file}")
                 print(f"Compressing: {file}", flush=True)
