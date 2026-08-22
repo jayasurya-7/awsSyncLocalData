@@ -1,0 +1,4 @@
+# AWS Upload Script Dependencies
+psutil==6.0.0
+zstandard==0.22.0
+boto3==1.28.85
